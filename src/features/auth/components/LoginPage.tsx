@@ -26,18 +26,30 @@ export default function LoginPage() {
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState('')
 
+  const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault()
     setError('')
 
     if (activeTab === 'student') {
-      if (!studentName.trim() || !password.trim()) {
+      const cleanedName = studentName.trim()
+      if (!cleanedName || !password.trim()) {
         setError('Mohon isi nama lengkap dan kata sandi.')
         return
       }
+      if (!/[a-zA-Z]{2,}/.test(cleanedName) || /[<>{};=\\/]/.test(cleanedName)) {
+        setError('Format nama lengkap siswa tidak valid. Gunakan nama sesuai yang didaftarkan guru.')
+        return
+      }
     } else {
-      if (!email.trim() || !password.trim()) {
+      const cleanedEmail = email.trim()
+      if (!cleanedEmail || !password.trim()) {
         setError('Mohon isi email dan password.')
+        return
+      }
+      if (!EMAIL_REGEX.test(cleanedEmail)) {
+        setError('Format email guru tidak valid. Contoh: guru@sekolah.sch.id')
         return
       }
     }
@@ -87,21 +99,41 @@ export default function LoginPage() {
         return
       }
 
-      toast.success('Berhasil masuk!')
-
-      // Determine role to redirect appropriately
+      // Verifikasi peran akun dan status aktif agar tidak terjadi login lintas-tab / akun nonaktif
       const { data: { session } } = await supabase.auth.getSession()
       if (session?.user) {
         const { data: profileData } = await supabase
           .from('profiles')
-          .select('role')
+          .select('role, is_active')
           .eq('id', session.user.id)
           .single()
+
+        if (profileData?.is_active === false) {
+          await supabase.auth.signOut()
+          setError('Akun Anda sedang dinonaktifkan. Silakan hubungi guru.')
+          return
+        }
+
+        if (activeTab === 'teacher' && profileData?.role !== 'teacher') {
+          await supabase.auth.signOut()
+          setError('Akun ini bukan akun guru. Silakan masuk melalui tab Siswa.')
+          return
+        }
+
+        if (activeTab === 'student' && profileData?.role !== 'student') {
+          await supabase.auth.signOut()
+          setError('Akun ini bukan akun siswa. Silakan masuk melalui tab Guru.')
+          return
+        }
+
+        toast.success('Berhasil masuk!')
 
         if (profileData?.role === 'teacher') {
           navigate({ to: '/admin' })
           return
         }
+      } else {
+        toast.success('Berhasil masuk!')
       }
       navigate({ to: '/' })
     } catch {
@@ -165,7 +197,7 @@ export default function LoginPage() {
           </div>
 
           {/* Form */}
-          <form onSubmit={handleLogin} className="space-y-4 sm:space-y-5">
+          <form onSubmit={handleLogin} noValidate className="space-y-4 sm:space-y-5">
             {activeTab === 'student' ? (
               /* Nama Lengkap Siswa */
               <div>
@@ -245,7 +277,10 @@ export default function LoginPage() {
 
             {/* Error */}
             {error && (
-              <div className="bg-red-100 dark:bg-red-700 text-red-800 dark:text-white px-4 py-3 rounded-2xl text-xs sm:text-sm font-semibold border border-red-200 dark:border-transparent">
+              <div
+                role="alert"
+                className="bg-red-100 dark:bg-red-700 text-red-800 dark:text-white px-4 py-3 rounded-2xl text-xs sm:text-sm font-semibold border border-red-200 dark:border-transparent"
+              >
                 {error}
               </div>
             )}

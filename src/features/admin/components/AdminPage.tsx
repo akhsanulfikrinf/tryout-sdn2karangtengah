@@ -63,7 +63,7 @@ export default function AdminPage() {
   ]
 
   return (
-    <div className="relative min-h-screen md:h-screen bg-slate-50 dark:bg-slate-950 flex flex-col md:flex-row transition-all overflow-hidden text-slate-800 dark:text-slate-100">
+    <div className="relative min-h-screen bg-slate-50 dark:bg-slate-950 flex flex-col md:flex-row transition-all overflow-x-clip text-slate-800 dark:text-slate-100">
       <GridPattern width={40} height={40} className="opacity-15 dark:opacity-[0.04] stroke-slate-300/40 dark:stroke-slate-800" />
 
       {/* Mobile Top Header (<md) */}
@@ -128,7 +128,7 @@ export default function AdminPage() {
       </header>
 
       {/* Desktop Sidebar Navigation (>=md) */}
-      <aside className="hidden md:flex w-64 bg-white dark:bg-slate-900 border-r border-slate-200/80 dark:border-slate-800 shrink-0 p-6 flex-col justify-between z-20 overflow-y-auto">
+      <aside className="hidden md:flex md:sticky md:top-0 md:h-screen w-64 bg-white dark:bg-slate-900 border-r border-slate-200/80 dark:border-slate-800 shrink-0 p-6 flex-col justify-between z-20 overflow-y-auto">
         <div>
           {/* School Logo & Title */}
           <div className="flex items-center gap-3 mb-8">
@@ -217,18 +217,20 @@ export default function AdminPage() {
       </aside>
 
       {/* Main Content Area */}
-      <main className="flex-1 p-4 sm:p-6 md:p-8 lg:p-10 max-w-5xl overflow-y-auto z-10">
-        <div className={activeTab === 'tryouts' ? 'block' : 'hidden'}>
-          <TryoutManager onOpenGuide={() => handleOpenGuide('tryouts')} />
-        </div>
-        <div className={activeTab === 'questions' ? 'block' : 'hidden'}>
-          <QuestionBank onOpenGuide={() => handleOpenGuide('questions')} />
-        </div>
-        <div className={activeTab === 'students' ? 'block' : 'hidden'}>
-          <StudentManager onOpenGuide={() => handleOpenGuide('students')} />
-        </div>
-        <div className={activeTab === 'sessions' ? 'block' : 'hidden'}>
-          <SessionResults onOpenGuide={() => handleOpenGuide('sessions')} />
+      <main className="flex-1 min-w-0 p-4 sm:p-6 md:p-8 lg:p-10 z-10">
+        <div className="max-w-5xl w-full mx-auto">
+          <div className={activeTab === 'tryouts' ? 'block' : 'hidden'}>
+            <TryoutManager onOpenGuide={() => handleOpenGuide('tryouts')} />
+          </div>
+          <div className={activeTab === 'questions' ? 'block' : 'hidden'}>
+            <QuestionBank onOpenGuide={() => handleOpenGuide('questions')} />
+          </div>
+          <div className={activeTab === 'students' ? 'block' : 'hidden'}>
+            <StudentManager onOpenGuide={() => handleOpenGuide('students')} />
+          </div>
+          <div className={activeTab === 'sessions' ? 'block' : 'hidden'}>
+            <SessionResults onOpenGuide={() => handleOpenGuide('sessions')} />
+          </div>
         </div>
       </main>
 

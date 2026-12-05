@@ -8,6 +8,11 @@ import GridPattern from '@/components/ui/grid-pattern'
 import ThemeToggle from '@/components/ThemeToggle'
 import { usePageTitle } from '@/hooks'
 import {
+  buildAttemptSeed,
+  selectExamQuestions,
+  DEFAULT_EXAM_QUESTION_COUNT,
+} from '@/utils/examRandomizer'
+import {
   HiOutlineTrophy,
   HiOutlineArrowLeft,
   HiOutlineCheckCircle,
@@ -179,13 +184,39 @@ export default function ResultsPage() {
         }
 
         if (qData) {
-          const merged = qData.map((q) => {
+          const targetCount =
+            Number(subAttempt.tryout_subtests?.total_questions) ||
+            DEFAULT_EXAM_QUESTION_COUNT
+          const attemptSeed = buildAttemptSeed(subAttempt.id, subAttempt.started_at)
+          const expectedExamQs = selectExamQuestions(qData, attemptSeed, targetCount, false)
+
+          // Tampilkan hanya 30 soal yang benar-benar dikerjakan siswa (bukan seluruh 100 bank soal)
+          const answeredIds = new Set(Object.keys(ansMap))
+          const expectedIds = new Set(expectedExamQs.map((q: any) => q.id))
+          const allAnsweredInExpected =
+            answeredIds.size === 0 ||
+            Array.from(answeredIds).every((id) => expectedIds.has(id))
+
+          const reviewSource =
+            answeredIds.size > 0 && !allAnsweredInExpected
+              ? qData
+                  .filter((q: any) => answeredIds.has(q.id))
+                  .map((q: any) => ({
+                    ...q,
+                    answer_options: [...(q.answer_options || [])].sort((a: any, b: any) =>
+                      String(a.option_label ?? '').localeCompare(String(b.option_label ?? ''))
+                    ),
+                  }))
+              : expectedExamQs
+
+          const merged = reviewSource.map((q: any, idx: number) => {
             const studentAns = ansMap[q.id]
             const selected = studentAns?.selected_answer || null
             const isCorrect = selected ? selected === q.correct_answer : false
             const isUnanswered = !selected
             return {
               ...q,
+              examNumber: idx + 1,
               studentAnswer: selected,
               isCorrect,
               isUnanswered,
@@ -616,9 +647,14 @@ export default function ResultsPage() {
                       className="bg-white dark:bg-slate-900 rounded-3xl p-5 sm:p-6 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4"
                     >
                       <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800 flex-wrap gap-2">
-                        <span className="font-extrabold text-sm text-slate-800 dark:text-slate-100">
-                          Soal Nomor {q.question_number}
-                        </span>
+                        <div className="flex items-center gap-2">
+                          <span className="font-extrabold text-sm text-slate-800 dark:text-slate-100">
+                            Soal Nomor {q.examNumber ?? q.question_number}
+                          </span>
+                          <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700">
+                            Bank #{q.question_number}
+                          </span>
+                        </div>
                         {q.isUnanswered ? (
                           <span className="bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs font-bold px-3 py-1 rounded-full flex items-center gap-1 border border-slate-200 dark:border-slate-700">
                             <HiOutlineMinusCircle className="w-4 h-4" />

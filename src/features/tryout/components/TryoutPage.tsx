@@ -5,6 +5,11 @@ import { useAuthStore } from '@/stores/authStore'
 import { useQuizStore } from '@/stores/quizStore'
 import { useCountdown, useDebounce, usePageTitle } from '@/hooks'
 import { formatTime } from '@/utils/formatters'
+import {
+  buildAttemptSeed,
+  selectExamQuestions,
+  DEFAULT_EXAM_QUESTION_COUNT,
+} from '@/utils/examRandomizer'
 import toast from 'react-hot-toast'
 import GridPattern from '@/components/ui/grid-pattern'
 import ThemeToggle from '@/components/ThemeToggle'
@@ -19,37 +24,6 @@ import {
 
 const ANTI_CHEAT_TOLERANCE_SECONDS = 8
 const MAX_ANTI_CHEAT_WARNINGS = 3
-
-// Deterministic seed-based shuffling to maintain layout on page refresh
-function seedRandom(seedStr: string) {
-  let h = 1779033703 ^ seedStr.length
-  for (let i = 0; i < seedStr.length; i++) {
-    h = Math.imul(h ^ seedStr.charCodeAt(i), 3432918353)
-    h = (h << 13) | (h >>> 19)
-  }
-  let a = (h ^ (h >>> 16)) >>> 0
-  return function () {
-    a = (a + 0x7ed55d16) + (a << 12)
-    a = (a ^ 0xc761c23c) ^ (a >>> 19)
-    a = (a + 0x165667b1) + (a << 5)
-    a = (a + 0xd3a2646c) ^ (a << 9)
-    a = (a + 0xfd7046c5) + (a << 3)
-    a = (a ^ 0xb55a4f09) ^ (a >>> 16)
-    return (a >>> 0) / 4294967296
-  }
-}
-
-function shuffleArray<T>(array: T[], seed: string): T[] {
-  const shuffled = [...array]
-  const rand = seedRandom(seed)
-  for (let i = shuffled.length - 1; i > 0; i--) {
-    const j = Math.floor(rand() * (i + 1))
-    const temp = shuffled[i]
-    shuffled[i] = shuffled[j]
-    shuffled[j] = temp
-  }
-  return shuffled
-}
 
 export default function TryoutPage() {
   usePageTitle('Ruang Ujian')
@@ -76,6 +50,7 @@ export default function TryoutPage() {
     prevQuestion,
     goToQuestion,
     setFontSize,
+    setTotalQuestions,
     setViolationCount,
     setTabLeftAt,
     markSaved,
@@ -137,12 +112,10 @@ export default function TryoutPage() {
         return
       }
 
-      const attemptSeed = currentSubtestAttemptId || 'default-seed'
-
       try {
         const { data: subtestAttempt, error: subErr } = await supabase
           .from('subtest_attempts')
-          .select('subtest_id, tryout_subtests(subjects(name))')
+          .select('subtest_id, started_at, tryout_subtests(total_questions, subjects(name))')
           .eq('id', currentSubtestAttemptId)
           .maybeSingle()
 
@@ -150,6 +123,15 @@ export default function TryoutPage() {
           console.error('Error fetching subtest attempt:', subErr)
           throw new Error('Subtest attempt tidak ditemukan: ' + (subErr?.message || ''))
         }
+
+        const attemptSeed = buildAttemptSeed(
+          currentSubtestAttemptId,
+          (subtestAttempt as any)?.started_at
+        )
+        const configuredExamCount =
+          Number((subtestAttempt as any)?.tryout_subtests?.total_questions) ||
+          totalQuestions ||
+          DEFAULT_EXAM_QUESTION_COUNT
 
         const subjName = (subtestAttempt as any)?.tryout_subtests?.subjects?.name
         if (subjName) {
@@ -226,17 +208,16 @@ export default function TryoutPage() {
           }
         }
 
-        const shuffled = shuffleArray(qData, attemptSeed).map((q: any) => {
-          if (q.answer_options) {
-            return {
-              ...q,
-              answer_options: shuffleArray(q.answer_options, attemptSeed + q.id),
-            }
-          }
-          return q
-        })
+        // Ambil soal ujian secara acak (default 30 dari bank soal hingga 100) secara deterministik per sesi attempt
+        const selectedQuestions = selectExamQuestions(
+          qData,
+          attemptSeed,
+          configuredExamCount,
+          true
+        )
 
-        setQuestions(shuffled)
+        setQuestions(selectedQuestions)
+        setTotalQuestions(selectedQuestions.length)
       } catch (err) {
         console.error('Error fetching questions:', err)
         toast.error('Terjadi kesalahan memuat soal')
@@ -280,8 +261,14 @@ export default function TryoutPage() {
     saveProgress()
   }, [debouncedAnswers, doubts, isDirty, currentSubtestAttemptId, markSaved, isSubmitting])
 
-  const answeredCount = Object.values(answers).filter((a) => a !== null && a !== '').length
-  const remainingCount = totalQuestions - answeredCount
+  const effectiveTotalQuestions = questions.length > 0 ? questions.length : totalQuestions
+  const answeredCount = questions.length > 0
+    ? questions.filter((q) => {
+        const ans = answers[q.id]
+        return ans !== undefined && ans !== null && ans !== ''
+      }).length
+    : Object.values(answers).filter((a) => a !== null && a !== '').length
+  const remainingCount = Math.max(0, effectiveTotalQuestions - answeredCount)
 
   const handleSubmitSubtest = async (options?: {
     isPenalty?: boolean
@@ -388,6 +375,10 @@ export default function TryoutPage() {
           .eq('id', targetAttemptId)
       }
 
+      localStorage.removeItem(`tryout_started_${currentSubtestAttemptId}`)
+      localStorage.removeItem(`tryout_closed_tab_${currentSubtestAttemptId}`)
+      localStorage.removeItem(`tryout_violations_${currentSubtestAttemptId}`)
+      localStorage.removeItem(`tryout_penalized_${currentSubtestAttemptId}`)
       localStorage.removeItem(`tryout_started_${targetAttemptId}`)
       localStorage.removeItem(`tryout_closed_tab_${targetAttemptId}`)
       localStorage.removeItem(`tryout_violations_${targetAttemptId}`)

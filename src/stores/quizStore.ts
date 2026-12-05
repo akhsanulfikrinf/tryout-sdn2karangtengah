@@ -53,6 +53,7 @@ interface QuizState {
   goToQuestion: (index: number) => void
 
   setFontSize: (size: FontSize) => void
+  setTotalQuestions: (count: number) => void
   setViolationCount: (count: number) => void
   setTabLeftAt: (timestamp: number | null) => void
 
@@ -147,6 +148,7 @@ export const useQuizStore = create<QuizState>()(
       },
 
       setFontSize: (size) => set({ fontSize: size }),
+      setTotalQuestions: (count) => set({ totalQuestions: count }),
       setViolationCount: (count) => set({ violationCount: count }),
       setTabLeftAt: (timestamp) => set({ tabLeftAt: timestamp }),
 

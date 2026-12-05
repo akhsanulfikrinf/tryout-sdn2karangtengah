@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useMemo } from 'react'
 import { supabase, isSupabaseConfigured, uploadFile } from '@/lib/supabase'
 import { processImage, generateImageFileName } from '@/utils/imageUtils'
 import { useDebounce } from '@/hooks'
+import { QUESTION_BANK_CAPACITY } from '@/utils/examRandomizer'
 import toast from 'react-hot-toast'
 import {
   HiOutlineCloudArrowUp,
@@ -20,6 +21,7 @@ export default function QuestionBank({ onOpenGuide }: QuestionBankProps = {}) {
   const [availableSubtests, setAvailableSubtests] = useState<any[]>([])
   const [selectedSubtestId, setSelectedSubtestId] = useState<string>('')
   const [questionNumber, setQuestionNumber] = useState<number>(1)
+  const [activeRange, setActiveRange] = useState<'1-25' | '26-50' | '51-75' | '76-100' | 'all'>('1-25')
   const [filledQuestions, setFilledQuestions] = useState<number[]>([])
 
   // Question form state
@@ -390,15 +392,26 @@ export default function QuestionBank({ onOpenGuide }: QuestionBankProps = {}) {
     executeSave({ isAuto: true })
   }, [debouncedFormData])
 
+  const syncRangeForNumber = (num: number) => {
+    setActiveRange((prev) => {
+      if (prev === 'all') return 'all'
+      if (num <= 25) return '1-25'
+      if (num <= 50) return '26-50'
+      if (num <= 75) return '51-75'
+      return '76-100'
+    })
+  }
+
   // Perpindahan Nomor Soal: Flush Simpan Dulu Sebelum Pindah
   const handleSelectQuestionNumber = async (nextNum: number) => {
-    if (nextNum === questionNumber) return
+    if (nextNum === questionNumber || nextNum < 1 || nextNum > QUESTION_BANK_CAPACITY) return
 
     if (isFormDirty && (questionText.trim() || questionImageUrl)) {
       await executeSave({ isAuto: true })
     }
 
     setQuestionNumber(nextNum)
+    syncRangeForNumber(nextNum)
   }
 
   // Perpindahan Subtes: Flush Simpan Dulu Sebelum Pindah
@@ -411,6 +424,7 @@ export default function QuestionBank({ onOpenGuide }: QuestionBankProps = {}) {
 
     setSelectedSubtestId(nextSubtestId)
     setQuestionNumber(1)
+    syncRangeForNumber(1)
   }
 
   // Warning jika menutup browser saat ada perubahan yang belum tersimpan
@@ -512,7 +526,9 @@ export default function QuestionBank({ onOpenGuide }: QuestionBankProps = {}) {
               </button>
             )}
           </div>
-          <p className="text-xs text-slate-400 dark:text-slate-500 mt-0.5">Kelola butir soal dengan autosave otomatis ke database.</p>
+          <p className="text-xs text-slate-400 dark:text-slate-500 mt-0.5">
+            Kelola hingga {QUESTION_BANK_CAPACITY} butir bank soal per subtes dengan autosave otomatis. Saat ujian, soal diambil acak sesuai kuota subtes (default 30 soal).
+          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
@@ -558,26 +574,81 @@ export default function QuestionBank({ onOpenGuide }: QuestionBankProps = {}) {
         </div>
       </div>
 
-      {/* Question Number 6x5 Interactive Grid */}
+      {/* Question Number 1 - 100 Interactive Grid */}
       <div className="space-y-3">
-        <div className="flex justify-between items-center">
+        <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-2">
           <span className="text-xs font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider">
-            Pilih Nomor Soal:
+            Pilih Nomor Soal (Bank Soal 1 - {QUESTION_BANK_CAPACITY}):
           </span>
           <div className="flex items-center gap-4 text-[11px] text-slate-500 dark:text-slate-400">
             <span className="flex items-center gap-1.5">
               <span className="w-2.5 h-2.5 rounded-full bg-emerald-600" />
-              Sudah Terisi ({filledQuestions.length})
+              Sudah Terisi ({filledQuestions.length}/{QUESTION_BANK_CAPACITY})
             </span>
             <span className="flex items-center gap-1.5">
               <span className="w-2.5 h-2.5 rounded-full bg-slate-200 dark:bg-slate-700" />
-              Kosong ({30 - filledQuestions.length})
+              Kosong ({Math.max(0, QUESTION_BANK_CAPACITY - filledQuestions.length)})
             </span>
           </div>
         </div>
 
-        <div className="grid grid-cols-6 sm:grid-cols-10 gap-2 p-3 bg-slate-50 dark:bg-slate-800/50 rounded-2xl border border-slate-200/80 dark:border-slate-800">
-          {Array.from({ length: 30 }, (_, i) => i + 1).map((num) => {
+        {/* Range Filter Pills */}
+        <div className="flex flex-wrap items-center gap-1.5">
+          {(
+            [
+              { id: '1-25', label: '1 - 25', start: 1, end: 25 },
+              { id: '26-50', label: '26 - 50', start: 26, end: 50 },
+              { id: '51-75', label: '51 - 75', start: 51, end: 75 },
+              { id: '76-100', label: '76 - 100', start: 76, end: 100 },
+              { id: 'all', label: `Semua (1-${QUESTION_BANK_CAPACITY})`, start: 1, end: QUESTION_BANK_CAPACITY },
+            ] as const
+          ).map((range) => {
+            const filledInRange = filledQuestions.filter(
+              (n) => n >= range.start && n <= range.end
+            ).length
+            const rangeSize = range.end - range.start + 1
+            const isActiveRange = activeRange === range.id
+
+            return (
+              <button
+                key={range.id}
+                type="button"
+                onClick={() => setActiveRange(range.id)}
+                className={`px-3 py-1.5 rounded-xl text-[11px] font-bold transition-all cursor-pointer flex items-center gap-1.5 border ${
+                  isActiveRange
+                    ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
+                    : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
+                }`}
+              >
+                <span>{range.label}</span>
+                <span
+                  className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono ${
+                    isActiveRange
+                      ? 'bg-white/20 text-white'
+                      : filledInRange === rangeSize
+                      ? 'bg-emerald-100 dark:bg-emerald-700 text-emerald-800 dark:text-white'
+                      : 'bg-slate-200/80 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
+                  }`}
+                >
+                  {filledInRange}/{rangeSize}
+                </span>
+              </button>
+            )
+          })}
+        </div>
+
+        <div className="grid grid-cols-5 sm:grid-cols-10 gap-2 p-3 bg-slate-50 dark:bg-slate-800/50 rounded-2xl border border-slate-200/80 dark:border-slate-800 max-h-72 overflow-y-auto">
+          {(() => {
+            const rangeBounds: Record<typeof activeRange, [number, number]> = {
+              '1-25': [1, 25],
+              '26-50': [26, 50],
+              '51-75': [51, 75],
+              '76-100': [76, 100],
+              all: [1, QUESTION_BANK_CAPACITY],
+            }
+            const [startNum, endNum] = rangeBounds[activeRange]
+            return Array.from({ length: endNum - startNum + 1 }, (_, i) => startNum + i)
+          })().map((num) => {
             const isFilled = filledQuestions.includes(num)
             const isSelected = questionNumber === num
 

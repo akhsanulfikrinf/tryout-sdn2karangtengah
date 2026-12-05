@@ -363,12 +363,12 @@ export default function TryoutManager({ onOpenGuide }: TryoutManagerProps = {}) 
               <div className={`grid grid-cols-2 gap-3 transition-opacity ${includeBin ? '' : 'pointer-events-none'}`}>
                 <div>
                   <label className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase block mb-1">
-                    Jumlah Soal
+                    Jumlah Soal Ujian (Acak dari Bank 100)
                   </label>
                   <input
                     type="number"
                     min="1"
-                    max="50"
+                    max="100"
                     disabled={!includeBin}
                     value={newBinQuestions}
                     onChange={(e) => setNewBinQuestions(parseInt(e.target.value) || 0)}
@@ -420,12 +420,12 @@ export default function TryoutManager({ onOpenGuide }: TryoutManagerProps = {}) 
               <div className={`grid grid-cols-2 gap-3 transition-opacity ${includeMtk ? '' : 'pointer-events-none'}`}>
                 <div>
                   <label className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase block mb-1">
-                    Jumlah Soal
+                    Jumlah Soal Ujian (Acak dari Bank 100)
                   </label>
                   <input
                     type="number"
                     min="1"
-                    max="50"
+                    max="100"
                     disabled={!includeMtk}
                     value={newMtkQuestions}
                     onChange={(e) => setNewMtkQuestions(parseInt(e.target.value) || 0)}
@@ -624,12 +624,12 @@ export default function TryoutManager({ onOpenGuide }: TryoutManagerProps = {}) 
                             <div className="grid grid-cols-2 gap-2">
                               <div>
                                 <label className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase block mb-1">
-                                  Jumlah Soal
+                                  Jumlah Soal Ujian
                                 </label>
                                 <input
                                   type="number"
                                   min="1"
-                                  max="50"
+                                  max="100"
                                   value={editSubtestValues[to.id]?.[sub.id]?.total_questions || 0}
                                   onChange={(e) => {
                                     const val = parseInt(e.target.value) || 0
@@ -700,7 +700,7 @@ export default function TryoutManager({ onOpenGuide }: TryoutManagerProps = {}) 
                     <div className="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-4 animate-fade-in">
                       <div className="flex items-center justify-between">
                         <h4 className="text-xs font-extrabold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
-                          Daftar Soal Tersimpan ({previewQuestions.length})
+                          Daftar Soal Tersimpan di Bank Soal ({previewQuestions.length})
                         </h4>
                         <button
                           onClick={() => setPreviewTryoutId(null)}

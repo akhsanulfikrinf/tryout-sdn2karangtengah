@@ -120,7 +120,7 @@ const GUIDE_MODULES: GuideModule[] = [
     shortLabel: 'Bank Soal',
     icon: HiOutlinePencilSquare,
     summary:
-      'Panduan mengisi butir soal 1 sampai 30, teks bacaan stimulus, opsi pilihan ganda, dan penentuan kunci jawaban.',
+      'Panduan mengisi butir bank soal 1 sampai 100 (diambil acak 30 soal saat ujian), teks bacaan stimulus, opsi pilihan ganda, dan penentuan kunci jawaban.',
     badgeText: '5 Langkah',
     steps: [
       {
@@ -136,12 +136,12 @@ const GUIDE_MODULES: GuideModule[] = [
       },
       {
         number: 2,
-        title: 'Pilih Nomor Soal pada Kisi Grid 1 - 30',
-        actionText: 'Klik kotak nomor soal pada kisi grid 6x5 interaktif.',
+        title: 'Pilih Nomor Soal pada Kisi Grid 1 - 100',
+        actionText: 'Klik tab rentang (1-25, 26-50, 51-75, 76-100) lalu pilih kotak nomor soal.',
         detailText:
-          'Perhatikan kode warna pada kotak nomor:\n• Kotak Abu-abu: Soal masih kosong (belum diisi).\n• Kotak Hijau: Soal sudah berhasil diisi dan tersimpan.\n• Kotak Biru: Nomor soal yang sedang aktif dibuka di editor.',
+          'Bank soal menampung hingga 100 butir soal dan sistem otomatis mengambil 30 soal secara acak saat ujian berlangsung.\nPerhatikan kode warna pada kotak nomor:\n• Kotak Abu-abu: Soal masih kosong (belum diisi).\n• Kotak Hijau: Soal sudah berhasil diisi dan tersimpan.\n• Kotak Biru: Nomor soal yang sedang aktif dibuka di editor.',
         imageUrl: '/guide/steps/questions_step2.png',
-        imageAlt: 'Kisi Nomor Soal 1 sampai 30',
+        imageAlt: 'Kisi Nomor Soal 1 sampai 100',
         redPointerText: 'Lingkaran Merah: Menunjuk kotak nomor yang sedang aktif (Biru).',
         greenPointerText: 'Lingkaran Hijau: Menunjuk nomor soal yang sudah terisi lengkap (Hijau).',
       },
