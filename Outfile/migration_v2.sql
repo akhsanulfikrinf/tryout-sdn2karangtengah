@@ -840,12 +840,21 @@ BEGIN
     END IF;
 
     -- Validasi nama dan sandi
-    v_clean_name := trim(p_full_name);
+    v_clean_name := regexp_replace(trim(p_full_name), '\s+', ' ', 'g');
     IF v_clean_name = '' THEN
         RAISE EXCEPTION 'Nama lengkap siswa tidak boleh kosong.';
     END IF;
     IF length(trim(p_password)) < 6 THEN
         RAISE EXCEPTION 'Kata sandi minimal 6 karakter.';
+    END IF;
+
+    -- Cegah duplikasi nama lengkap siswa (case-insensitive & abaikan spasi berlebih)
+    IF EXISTS (
+        SELECT 1 FROM public.profiles
+        WHERE role = 'student'
+          AND lower(regexp_replace(trim(full_name), '\s+', ' ', 'g')) = lower(v_clean_name)
+    ) THEN
+        RAISE EXCEPTION 'Akun siswa dengan nama "%" sudah terdaftar.', v_clean_name;
     END IF;
 
     -- Format slug nama siswa

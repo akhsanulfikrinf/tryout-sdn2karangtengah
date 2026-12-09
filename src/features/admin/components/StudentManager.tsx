@@ -16,6 +16,7 @@ import {
   HiOutlineQuestionMarkCircle,
   HiOutlineTableCells,
   HiOutlineDocumentText,
+  HiOutlineExclamationTriangle,
 } from 'react-icons/hi2'
 
 interface StudentManagerProps {
@@ -30,8 +31,17 @@ export default function StudentManager({ onOpenGuide }: StudentManagerProps = {}
   // Form states
   const [studentName, setStudentName] = useState('')
   const [studentPassword, setStudentPassword] = useState('')
+  const [formError, setFormError] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [revealedPasswords, setRevealedPasswords] = useState<Record<string, boolean>>({})
+
+  const normalizeStudentName = (name: string) =>
+    name.trim().toLowerCase().replace(/\s+/g, ' ')
+
+  const normalizedInputName = normalizeStudentName(studentName)
+  const existingDuplicateStudent = normalizedInputName
+    ? students.find((s) => normalizeStudentName(s.full_name || '') === normalizedInputName)
+    : undefined
 
   // Reset password modal state
   const [resetTarget, setResetTarget] = useState<any>(null)
@@ -107,35 +117,63 @@ export default function StudentManager({ onOpenGuide }: StudentManagerProps = {}
 
   const handleCreateStudent = async (e: React.FormEvent) => {
     e.preventDefault()
+    setFormError('')
 
-    if (!studentName.trim() || !studentPassword.trim()) {
-      toast.error('Mohon lengkapi nama lengkap dan kata sandi siswa')
+    const cleanedName = studentName.trim().replace(/\s+/g, ' ')
+    const cleanedPassword = studentPassword.trim()
+
+    if (!cleanedName || !cleanedPassword) {
+      const msg = 'Mohon lengkapi nama lengkap dan kata sandi siswa.'
+      setFormError(msg)
+      toast.error(msg)
       return
     }
 
-    if (studentPassword.length < 6) {
-      toast.error('Kata sandi minimal 6 karakter')
+    if (cleanedPassword.length < 6) {
+      const msg = 'Kata sandi minimal 6 karakter.'
+      setFormError(msg)
+      toast.error(msg)
       return
     }
 
-    // Cek duplikasi nama persis (case-insensitive)
-    const normalizedInput = studentName.trim().toLowerCase().replace(/\s+/g, ' ')
-    const isDuplicate = students.some(
-      (s) => s.full_name?.trim().toLowerCase().replace(/\s+/g, ' ') === normalizedInput
+    // 1. Cek duplikasi nama pada daftar siswa lokal (case-insensitive & abaikan spasi berlebih)
+    const normalizedInput = normalizeStudentName(cleanedName)
+    const localDuplicate = students.find(
+      (s) => normalizeStudentName(s.full_name || '') === normalizedInput
     )
-    if (isDuplicate) {
-      if (!confirm(`Siswa dengan nama "${studentName.trim()}" sudah ada. Tetap daftarkan? (Disarankan beri inisial/pembeda agar saat login tidak tertukar).`)) {
-        return
-      }
+    if (localDuplicate) {
+      const msg = `Akun siswa dengan nama "${localDuplicate.full_name}" sudah terdaftar. Akun tidak dapat dibuat ulang, silakan gunakan nama berbeda atau tambahkan inisial pembeda.`
+      setFormError(msg)
+      toast.error(msg)
+      return
     }
 
     setIsSubmitting(true)
 
     try {
+      // 2. Verifikasi ulang langsung ke database untuk mencegah duplikasi lintas tab/perangkat
+      const { data: latestStudents, error: checkErr } = await supabase
+        .from('profiles')
+        .select('id, full_name')
+        .eq('role', 'student')
+
+      if (!checkErr && latestStudents) {
+        const dbDuplicate = latestStudents.find(
+          (s) => normalizeStudentName(s.full_name || '') === normalizedInput
+        )
+        if (dbDuplicate) {
+          const msg = `Akun siswa dengan nama "${dbDuplicate.full_name}" sudah terdaftar. Akun tidak dapat dibuat ulang, silakan gunakan nama berbeda atau tambahkan inisial pembeda.`
+          setFormError(msg)
+          toast.error(msg)
+          await fetchStudents()
+          return
+        }
+      }
+
       // Pendaftaran siswa via RPC server-side (bebas rate-limit, tanpa kirim email & langsung confirmed)
       const { data: rpcRes, error: rpcErr } = await supabase.rpc('create_student_account', {
-        p_full_name: studentName.trim(),
-        p_password: studentPassword.trim(),
+        p_full_name: cleanedName,
+        p_password: cleanedPassword,
       })
 
       if (rpcErr) {
@@ -146,13 +184,16 @@ export default function StudentManager({ onOpenGuide }: StudentManagerProps = {}
       }
 
       if (rpcRes?.success) {
-        toast.success(`Akun siswa "${studentName.trim()}" berhasil dibuat!`)
+        toast.success(`Akun siswa "${cleanedName}" berhasil dibuat!`)
         setStudentName('')
         setStudentPassword('')
+        setFormError('')
         await fetchStudents()
       }
     } catch (err: any) {
-      toast.error(err.message || 'Gagal mendaftarkan akun siswa')
+      const errMsg = err.message || 'Gagal mendaftarkan akun siswa'
+      setFormError(errMsg)
+      toast.error(errMsg)
       console.error(err)
     } finally {
       setIsSubmitting(false)
@@ -485,45 +526,71 @@ export default function StudentManager({ onOpenGuide }: StudentManagerProps = {}
           Siswa masuk hanya menggunakan Nama Lengkap dan Kata Sandi (tidak peka huruf besar/kecil).
         </p>
 
-        <form onSubmit={handleCreateStudent} className="grid grid-cols-1 md:grid-cols-2 gap-4 items-end">
-          <div>
-            <label className="text-xs font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider block mb-2">
-              Nama Lengkap Siswa
-            </label>
-            <input
-              type="text"
-              value={studentName}
-              onChange={(e) => setStudentName(e.target.value)}
-              placeholder="Contoh: Budi Santoso"
-              className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl text-xs sm:text-sm font-semibold focus:outline-none focus:border-blue-600 focus:bg-white dark:focus:bg-slate-800 transition-all text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500"
-            />
-          </div>
-
-          <div className="flex gap-2">
-            <div className="flex-1">
+        <form onSubmit={handleCreateStudent} className="space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-end">
+            <div>
               <label className="text-xs font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider block mb-2">
-                Kata Sandi
+                Nama Lengkap Siswa
               </label>
               <input
                 type="text"
-                value={studentPassword}
-                onChange={(e) => setStudentPassword(e.target.value)}
-                placeholder="Minimal 6 karakter"
-                className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl text-xs sm:text-sm font-semibold focus:outline-none focus:border-blue-600 focus:bg-white dark:focus:bg-slate-800 transition-all text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500"
+                value={studentName}
+                onChange={(e) => {
+                  setStudentName(e.target.value)
+                  if (formError) setFormError('')
+                }}
+                placeholder="Contoh: Budi Santoso"
+                className={`w-full px-4 py-3 bg-slate-50 dark:bg-slate-800 border rounded-2xl text-xs sm:text-sm font-semibold focus:outline-none focus:bg-white dark:focus:bg-slate-800 transition-all text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 ${
+                  existingDuplicateStudent
+                    ? 'border-red-500 dark:border-red-500 focus:border-red-600'
+                    : 'border-slate-200 dark:border-slate-700 focus:border-blue-600'
+                }`}
               />
             </div>
-            <button
-              type="submit"
-              disabled={isSubmitting}
-              className="py-3 px-6 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-300 dark:disabled:bg-blue-900 text-white font-bold text-xs rounded-2xl shadow-sm transition-all cursor-pointer active:scale-95 h-[46px] shrink-0 flex items-center justify-center gap-1.5"
-            >
-              {isSubmitting ? (
-                <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-              ) : (
-                <span>Daftar</span>
-              )}
-            </button>
+
+            <div className="flex gap-2">
+              <div className="flex-1">
+                <label className="text-xs font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider block mb-2">
+                  Kata Sandi
+                </label>
+                <input
+                  type="text"
+                  value={studentPassword}
+                  onChange={(e) => {
+                    setStudentPassword(e.target.value)
+                    if (formError) setFormError('')
+                  }}
+                  placeholder="Minimal 6 karakter"
+                  className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl text-xs sm:text-sm font-semibold focus:outline-none focus:border-blue-600 focus:bg-white dark:focus:bg-slate-800 transition-all text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={isSubmitting || Boolean(existingDuplicateStudent)}
+                className="py-3 px-6 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-300 dark:disabled:bg-blue-900 disabled:cursor-not-allowed text-white font-bold text-xs rounded-2xl shadow-sm transition-all cursor-pointer active:scale-95 h-[46px] shrink-0 flex items-center justify-center gap-1.5"
+              >
+                {isSubmitting ? (
+                  <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                ) : (
+                  <span>Daftar</span>
+                )}
+              </button>
+            </div>
           </div>
+
+          {(existingDuplicateStudent || formError) && (
+            <div
+              role="alert"
+              className="flex items-start gap-2.5 p-3.5 rounded-2xl bg-red-50 dark:bg-red-900/40 border border-red-200 dark:border-red-800 text-red-800 dark:text-red-100 text-xs font-semibold leading-relaxed"
+            >
+              <HiOutlineExclamationTriangle className="w-4 h-4 shrink-0 mt-0.5 text-red-600 dark:text-red-300" />
+              <span>
+                {existingDuplicateStudent
+                  ? `Nama lengkap "${existingDuplicateStudent.full_name}" sudah terdaftar sebagai akun siswa. Akun tidak dapat dibuat ulang — gunakan nama berbeda atau tambahkan inisial pembeda.`
+                  : formError}
+              </span>
+            </div>
+          )}
         </form>
       </div>
 
